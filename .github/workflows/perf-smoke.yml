@@ -24,6 +24,9 @@ jobs:
           --health-interval=5s --health-timeout=5s --health-retries=20
     env:
       DB_URL: jdbc:mysql://127.0.0.1:3306/workorder?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC&characterEncoding=UTF-8
+      DB_HOST: 127.0.0.1
+      DB_PORT: "3306"
+      DB_NAME: workorder
       DB_USERNAME: kit
       DB_PASSWORD: kit1234
       JWT_SECRET: ci-secret-change-me-please-0123456789abcd
