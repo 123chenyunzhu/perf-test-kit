@@ -1,7 +1,6 @@
 name: perf-smoke
 on:
   push:
-
     branches: [main]
   schedule:
     - cron: "0 19 * * *"
@@ -37,7 +36,6 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
-          cache: maven
       - name: 构建并起后端
         working-directory: ../app/backend
         run: |
