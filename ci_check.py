@@ -1,8 +1,9 @@
 """CI 兜底：读 locust 的 stats.csv，超过阈值就以非 0 退出。
 
-    python ci_check.py results/ci/u10_stats.csv --max-p95 500 --max-error-rate 1
+    python ci_check.py ci/u10_stats.csv --max-p95 500 --max-error-rate 1
 
-退出码：0 通过；1 超阈值；2 没有结果文件。
+退出码：0 通过；1 超阈值；2 没有结果文件（或缺数据）。
+判定逻辑在 `measure()` / `breaches()` 里，不读命令行也不碰文件，测试见 tests/test_ci_check.py。
 """
 
 from __future__ import annotations
@@ -10,6 +11,31 @@ from __future__ import annotations
 import argparse
 import csv
 import sys
+
+
+def measure(rows: list[dict]) -> dict:
+    """把 locust 各接口行按请求数加权成一个整体；没有请求时返回总数为 0 的结果。"""
+    total = sum(int(r["Request Count"]) for r in rows)
+    fails = sum(int(r["Failure Count"]) for r in rows)
+    weight = max(total, 1)
+    return {
+        "requests": total,
+        "failures": fails,
+        "rps": sum(float(r["Requests/s"]) for r in rows),
+        "p95": sum(float(r["95%"]) * int(r["Request Count"]) for r in rows) / weight,
+        "error_rate": fails / weight * 100,
+    }
+
+
+def breaches(stats: dict, max_p95: float, max_error_rate: float, min_rps: float = 0.0) -> list[str]:
+    out = []
+    if stats["p95"] > max_p95:
+        out.append(f"p95 {stats['p95']:.0f} ms 超过 {max_p95:.0f} ms")
+    if stats["error_rate"] > max_error_rate:
+        out.append(f"错误率 {stats['error_rate']:.2f}% 超过 {max_error_rate:.2f}%")
+    if stats["rps"] < min_rps:
+        out.append(f"吞吐 {stats['rps']:.1f} RPS 低于 {min_rps:.1f}")
+    return out
 
 
 def main() -> int:
@@ -27,29 +53,19 @@ def main() -> int:
         print(f"找不到结果文件：{args.stats}")
         return 2
 
-    total = sum(int(r["Request Count"]) for r in rows)
-    if not total:
+    stats = measure(rows)
+    if not stats["requests"]:
         print("结果里一个请求都没有，判定失败")
         return 2
 
-    fails = sum(int(r["Failure Count"]) for r in rows)
-    p95 = sum(float(r["95%"]) * int(r["Request Count"]) for r in rows) / total
-    rps = sum(float(r["Requests/s"]) for r in rows)
-    error_rate = fails / total * 100
+    print(f"请求数 {stats['requests']}，RPS {stats['rps']:.1f}，"
+          f"加权 p95 {stats['p95']:.0f} ms，错误率 {stats['error_rate']:.2f}%")
+    print(f"阈值：p95 ≤ {args.max_p95:.0f} ms，错误率 ≤ {args.max_error_rate:.2f}%，"
+          f"RPS ≥ {args.min_rps:.1f}")
 
-    print(f"请求数 {total}，RPS {rps:.1f}，加权 p95 {p95:.0f} ms，错误率 {error_rate:.2f}%")
-    print(f"阈值：p95 ≤ {args.max_p95:.0f} ms，错误率 ≤ {args.max_error_rate:.2f}%，RPS ≥ {args.min_rps:.1f}")
-
-    breached = []
-    if p95 > args.max_p95:
-        breached.append(f"p95 {p95:.0f} ms 超过 {args.max_p95:.0f} ms")
-    if error_rate > args.max_error_rate:
-        breached.append(f"错误率 {error_rate:.2f}% 超过 {args.max_error_rate:.2f}%")
-    if rps < args.min_rps:
-        breached.append(f"吞吐 {rps:.1f} RPS 低于 {args.min_rps:.1f}")
-
-    if breached:
-        print("不通过：" + "；".join(breached))
+    failed = breaches(stats, args.max_p95, args.max_error_rate, args.min_rps)
+    if failed:
+        print("不通过：" + "；".join(failed))
         return 1
     print("通过")
     return 0
