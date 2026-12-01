@@ -6,10 +6,14 @@ on:
     - cron: "0 19 * * *"
   workflow_dispatch:
 
+concurrency:
+  group: perf-smoke-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   smoke:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     services:
       mysql:
         image: mysql:8.4
@@ -42,10 +46,22 @@ jobs:
       - name: 构建并起后端
         working-directory: ../app/backend
         run: |
-          mvn -B -q -DskipTests package
+          built=0
+          for attempt in 1 2 3; do
+            echo "maven build attempt $attempt"
+            if mvn -B -q -DskipTests package; then built=1; break; fi
+            echo "attempt $attempt failed (Maven Central 429 is common), retrying in 20s"
+            sleep 20
+          done
+          if [ "$built" != "1" ]; then echo "maven failed 3 times"; exit 1; fi
+          ls -l target/workorder-backend-1.0.0.jar
           nohup java -jar target/workorder-backend-1.0.0.jar > /tmp/backend.log 2>&1 &
-          for i in $(seq 1 60); do curl -sf http://127.0.0.1:8080/actuator/health | grep -q UP && exit 0; sleep 2; done
-          tail -n 80 /tmp/backend.log; exit 1
+          for i in $(seq 1 60); do
+            if curl -sf http://127.0.0.1:8080/actuator/health | grep -q UP; then echo "backend is up"; exit 0; fi
+            sleep 2
+          done
+          tail -n 80 /tmp/backend.log
+          exit 1
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
