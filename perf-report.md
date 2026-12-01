@@ -1,45 +1,51 @@
-# workorder-platform 性能测试报告
+# workorder-platform — load test report
 
-对象：`workorder-platform` 后端（Spring Boot 3.5 + MyBatis-Plus + MySQL 8.4）
-目的：找出并发拐点 → 定位瓶颈 → 改一处 → 同条件复测，拿到一条能自证的因果链。
+Target: the `workorder-platform` backend (Spring Boot 3.5 + MyBatis-Plus + MySQL 8.4).
+Goal: find the concurrency knee → prove where the bottleneck is → change one thing → re-measure under the
+same conditions, so the claim carries its own evidence.
 
-结论先说：200 并发是拐点。**把连接池从默认 10 调到 30，同档位重复三次取中位数：
-p95 319 → 61 ms（-81%），p50 105 → 35 ms（-67%），吞吐 170 → 186 RPS，排队次数归零；
-过程中还压出并修掉一个写链路 500（单号取模回绕撞唯一索引）。**
+**Bottom line: the knee is at 200 concurrent users. Raising the HikariCP pool from the default 10 to 30,
+measured three times per setting and taking medians: p95 319 → 61 ms (−81%), p50 105 → 35 ms (−67%),
+throughput 170 → 186 RPS, connection queueing down to zero. The same run also surfaced — and fixed — a
+write-path HTTP 500 caused by ticket numbers wrapping around into the unique index.**
 
-## 一、测试环境
+![Paired re-measurement at 200 concurrent users](docs/img/paired-200.svg)
 
-| 项 | 值 |
+## 1. Environment
+
+| Item | Value |
 |---|---|
-| 压测机 / 被测机 | 同一台，Ryzen 5 5600U（6 核 12 线程），12 GB 内存，Windows 11 |
-| JDK / 框架 | JDK 21，Spring Boot 3.5.16，Tomcat 10.1.55（默认 max-threads 200） |
-| 连接池 | HikariCP，`maximum-pool-size` 默认 10，`connection-timeout` 10 s |
-| 数据库 | MySQL 8.4.5，127.0.0.1:3307，InnoDB，2 万行工单 |
-| 压测工具 | locust 2.47.0，单进程，`--headless` |
+| Load generator / system under test | same machine: Ryzen 5 5600U (6 cores / 12 threads), 12 GB RAM, Windows 11 |
+| JDK / framework | JDK 21, Spring Boot 3.5.16, Tomcat 10.1.55 (default `max-threads` 200) |
+| Connection pool | HikariCP, `maximum-pool-size` default 10, `connection-timeout` 10 s |
+| Database | MySQL 8.4.5 at 127.0.0.1:3307, InnoDB, 20k tickets |
+| Load tool | locust 2.47.0, single process, `--headless` |
 
-单机同压的好处是环境可控、可复现；代价是压测端、JVM、MySQL 抢同一副 CPU，所以**绝对值只在本机有意义，
-结论一律看同条件下的前后对比**。这一点在「局限」里再说明。
+Running both roles on one box buys reproducibility and control, and costs you a clean absolute number: the
+load generator, the JVM and MySQL fight over the same CPU. So **absolute values only mean something on this
+machine; every conclusion below is a same-machine before/after comparison.** See §7.
 
-## 二、负载模型
+## 2. Load model
 
-`locustfile.py`：5 个 task，权重 4:3:2:1:1，均带鉴权头，思考时间 0.5–1.5 s。
+`locustfile.py`: five tasks, weights 4:3:2:1:1, all authenticated, think time 0.5–1.5 s.
 
-| task | 请求 | 权重 | 说明 |
+| Task | Request | Weight | Notes |
 |---|---|---|---|
-| 默认分页 | `GET /api/tickets?page=N&size=20` | 4 | N 取 1..20 |
-| 状态过滤 | `GET /api/tickets?status=...` | 3 | PENDING / IN_PROGRESS / RESOLVED |
-| 关键字 | `GET /api/tickets?keyword=打印机` | 2 | 约命中存量 1/8，会触发 COUNT |
-| 详情 | `GET /api/tickets/{id}` | 1 | id 由启动时从库里随机取的真实 id |
-| 建单 | `POST /api/tickets` | 1 | 唯一标题 + `Idempotency-Key`，绕开 60 s 幂等窗口 |
+| Default page | `GET /api/tickets?page=N&size=20` | 4 | N in 1..20 |
+| Status filter | `GET /api/tickets?status=...` | 3 | PENDING / IN_PROGRESS / RESOLVED |
+| Keyword search | `GET /api/tickets?keyword=打印机` | 2 | hits ~1/8 of rows, triggers a COUNT |
+| Detail | `GET /api/tickets/{id}` | 1 | real ids sampled from the database at start-up |
+| Create | `POST /api/tickets` | 1 | unique title + `Idempotency-Key`, bypassing the 60 s idempotency window |
 
-数据用 `seed_data.py` 灌 2 万条：标题前缀 `PERF-`、单号 `WO-SEED-%06d`、状态/优先级/分类加权、
-`created_at` 铺满 120 天。压测结束后可用 `cleanup_perf_data.py` 按前缀删干净。
+`seed_data.py` loads 20k rows: title prefix `PERF-`, ticket no `WO-SEED-%06d`, weighted status/priority/
+category, `created_at` spread over 120 days. `cleanup_perf_data.py` deletes them by prefix afterwards.
 
-## 三、第一轮阶梯：拐点在 200 并发
+## 3. First ladder: the knee is 200 users
 
-5 / 20 / 50 / 100 / 200 五档，每档 2 分钟，档间冷却 30 秒，爬坡速率等于并发数（naive 爬坡，后面会说明它的问题）。
+Five steps 5 / 20 / 50 / 100 / 200, 2 minutes each, 30 s cooldown, ramp rate equal to the concurrency
+(naive ramp — §6 explains why that is wrong).
 
-| 并发 | 请求数 | RPS | p50 | p95 | p99 | 错误率 |
+| Users | Requests | RPS | p50 | p95 | p99 | Errors |
 |---|---|---|---|---|---|---|
 | 5 | 588 | 4.9 | 18 ms | 36 ms | 42 ms | 0.00% |
 | 20 | 2339 | 19.5 | 22 ms | 51 ms | 69 ms | 0.00% |
@@ -47,118 +53,132 @@ p95 319 → 61 ms（-81%），p50 105 → 35 ms（-67%），吞吐 170 → 186 R
 | 100 | 11606 | 96.1 | 35 ms | 84 ms | 149 ms | 0.00% |
 | **200** | 16879 | **134.9** | **315 ms** | **946 ms** | 1407 ms | 0.00% |
 
-100 → 200 并发，RPS 只从 96 涨到 135（+40%），p50 却涨了 9 倍（35 → 315 ms）。
-典型排队特征：**不是某个接口变慢，是所有接口一起变慢**——200 档里连最简单的详情接口
-（原本 8 ms）也到了 220 ms。这种「均匀劣化」指向共享资源，不指向单条 SQL。
+100 → 200 users: throughput rises only 96 → 135 RPS (+40%) while p50 goes up 9× (35 → 315 ms). That is the
+signature of queueing: **not one slow endpoint, every endpoint slower.** Even the cheapest call (detail,
+8 ms) reaches 220 ms at 200 users. Uniform degradation points at a shared resource, not at a single query.
 
-同一档位里登录最惨：p50 3.6 s。那是 200 个用户同时 `on_start` 打 bcrypt，属于压测脚本的启动冲击，
-不是被测系统的稳态表现，下文会把这段剥离掉再测。
+Login is the worst of the lot in that step: p50 3.6 s. That is 200 users hitting bcrypt in the same second
+through `on_start` — a load-script start-up spike, not the steady state of the system under test. §5
+removes it before measuring anything.
 
-## 四、定位：瓶颈在连接池，不在数据库
+## 4. Locating it: the pool, not the database
 
-200 并发下同时采两侧指标（`probe_app.py` 读 actuator，`probe_mysql.py` 读 `SHOW GLOBAL STATUS`）：
+At 200 users both sides were sampled simultaneously (`probe_app.py` reads actuator, `probe_mysql.py` reads
+`SHOW GLOBAL STATUS`):
 
-| 指标 | 实测 | 说明 |
+| Metric | Measured | Reading |
 |---|---|---|
-| `hikaricp.connections.active` | 峰值 **10** | 贴着 `maximum-pool-size=10` 的顶 |
-| `hikaricp.connections.pending` | 均值 58 / 峰值 **118** | 118 个请求线程在排队等连接 |
-| `hikaricp.connections.acquire` | 平均 **196 ms** | 这些时间全花在排队拿连接上，与 SQL 无关 |
-| MySQL `Threads_running` | 均值 8.1 / 峰值 12 | 12 逻辑核，数据库根本没跑满 |
-| MySQL `Threads_connected` | 峰值 11 | 10 个池连接 + 1 个采样连接，**应用从没用超过 10 条** |
-| `Innodb_rows_read` | **222 万行/秒** | 读放大严重，但 MySQL 扛得住（CPU 未饱和、无慢查询堆积） |
+| `hikaricp.connections.active` | peak **10** | pinned at `maximum-pool-size=10` |
+| `hikaricp.connections.pending` | mean 58 / peak **118** | 118 request threads queued for a connection |
+| `hikaricp.connections.acquire` | **196 ms** mean | all of it spent queueing, none of it in SQL |
+| MySQL `Threads_running` | mean 8.1 / peak 12 | on 12 logical cores the database is nowhere near busy |
+| MySQL `Threads_connected` | peak 11 | 10 pool connections + 1 probe — **the app never used more than 10** |
+| `Innodb_rows_read` | **2.22 M rows/s** | heavy read amplification, but MySQL keeps up (no CPU saturation, no slow-query pile-up) |
 
-四条证据一起说明：请求卡在「拿不到数据库连接」，不是卡在 SQL 执行、不是卡在 MySQL 算力。
+Four pieces of evidence, one conclusion: requests are stuck waiting for a connection, not in SQL and not in
+MySQL compute.
 
-补一句口径：上表是「冷启动 + 1 秒起满」那一次的数，属于排队最狠的一轮。预热之后再做同样的 200 并发，
-`pending` 峰值降到 31–67（见第五节），排队依然存在，只是没那么夸张——这也是后面复测必须预热 + 重复的原因。
+One caveat on the numbers above: they come from the cold-start, all-users-in-one-second run, i.e. the worst
+queueing of the day. Repeating 200 users after a warm-up drops `pending` to 31–67 (§5) — still queueing,
+just less extreme. That is precisely why the re-measurement warms up and repeats.
 
-读放大本身也值一笔，`EXPLAIN` 的实测结果（2 万行）：
+Read amplification is worth recording on its own. `EXPLAIN` on 20k rows:
 
-| 查询 | 执行计划 | rows |
+| Query | Plan | rows |
 |---|---|---|
-| 基础列表 `ORDER BY created_at DESC LIMIT 20` | `idx_ticket_created`，backward index scan | 20 |
-| 状态过滤列表 | `idx_ticket_status` + Using where | ≈69 |
-| 关键字列表 | `idx_ticket_created` | 20 |
-| **关键字 COUNT** | **`type=ALL`，全表扫** | **20008** |
+| Base list `ORDER BY created_at DESC LIMIT 20` | `idx_ticket_created`, backward index scan | 20 |
+| Status-filtered list | `idx_ticket_status` + Using where | ≈69 |
+| Keyword list | `idx_ticket_created` | 20 |
+| **Keyword COUNT** | **`type=ALL`, full table scan** | **20008** |
 
-关键字走的是 `LIKE '%kw%'`，索引本来就用不上，COUNT 只能扫全表——这是「关键字」这一档天然更贵的原因，
-也是 222 万行/秒的主要来源。它没有被当成这次要改的点（要根治得换全文索引/搜索引擎，
-属于产品级决策），报告里只作为「负载画像」记录。
+Keyword search uses `LIKE '%kw%'`, so no index can help; the COUNT has to scan the table. That is why the
+keyword task is intrinsically expensive and where most of the 2.22 M rows/s comes from. It was **not** fixed
+here — a real fix means a full-text index or a search engine, a product-level decision — and is recorded as
+load characterisation instead.
 
-## 五、改动与复测
+## 5. The change and the re-measurement
 
-### 改动 1：连接池 10 → 30
+### Change 1: pool 10 → 30
 
-`application.yml` 里本来就是 `${DB_POOL_SIZE:10}`，改成启动时给 30，其余一字未动。
-按 HikariCP 的经验公式（连接数 ≈ 2 × 核数 + 有效磁盘数），这台 6 核机器给 12–24 都合理，30 是上限侧的试探值。
+`application.yml` already read `${DB_POOL_SIZE:10}`; the only edit was passing 30 at start-up. HikariCP's
+rule of thumb (connections ≈ 2 × cores + effective spindles) puts a 6-core box at 12–24; 30 is a probe on
+the generous side.
 
-### 复测方法（唯一变量 + 重复取中位数）
+### Method: one variable, repeated, median
 
-先说为什么必须重复：这台机器上单次 200 并发的 p95 波动能到 3 倍（池 10 的三次分别是 277 / 663 / 319 ms），
-只跑一次得出的数没有说服力。所以复测用固定流程 + 每组跑 3 次取中位数：
+Why repeat at all: on this laptop a single 200-user p95 varies up to 3× (the pool-10 runs measured
+277 / 663 / 319 ms). One run proves nothing. So the re-measurement uses a fixed procedure, three runs per
+setting, medians:
 
-1. 数据重置到同一基线：20000 条压测样本，表内共 20008 行（两组完全一致）。
-2. 后端重启（同代码、同数据），先跑 45 s 预热（20 用户，5 用户/秒爬坡），静置 10 s。
-3. 200 并发、25 用户/秒爬坡、85 秒，重复 3 次，每次之间静置 15 s，全程采 actuator 指标。
+1. Reset data to the same baseline: 20 000 perf rows, 20 008 rows total in the table for both groups.
+2. Restart the backend (same code, same data), warm up 45 s (20 users, 5 users/s ramp), idle 10 s.
+3. 200 users, 25 users/s ramp, 85 s, three times with 15 s idle between runs, actuator sampled throughout.
 
-| 轮次 | 池 10 RPS / p50 / p95 / p99 | 池 30 RPS / p50 / p95 / p99 |
+| Run | pool 10 RPS / p50 / p95 / p99 | pool 30 RPS / p50 / p95 / p99 |
 |---|---|---|
-| 第 1 轮 | 170.0 / 105 / 277 / 421 ms | 187.7 / 31 / 61 / 167 ms |
-| 第 2 轮 | 149.0 / 199 / 663 / 1214 ms | 186.2 / 35 / 52 / 97 ms |
-| 第 3 轮 | 179.7 / 43 / 319 / 705 ms | 182.8 / 44 / 109 / 214 ms |
-| **中位数** | **170.0 / 105 / 319 / 705 ms** | **186.2 / 35 / 61 / 167 ms** |
-| `hikaricp.pending` 峰值 | 31 / 67 / 34 | **0 / 0 / 0** |
-| 错误率 | 0.00% | 0.00% |
+| 1 | 170.0 / 105 / 277 / 421 ms | 187.7 / 31 / 61 / 167 ms |
+| 2 | 149.0 / 199 / 663 / 1214 ms | 186.2 / 35 / 52 / 97 ms |
+| 3 | 179.7 / 43 / 319 / 705 ms | 182.8 / 44 / 109 / 214 ms |
+| **median** | **170.0 / 105 / 319 / 705 ms** | **186.2 / 35 / 61 / 167 ms** |
+| `hikaricp.pending` peak | 31 / 67 / 34 | **0 / 0 / 0** |
+| errors | 0.00% | 0.00% |
 
-对比结论：**p95 中位数 319 → 61 ms（-81%），p50 105 → 35 ms（-67%），吞吐 170 → 186 RPS（+9.5%）**。
+**p95 median 319 → 61 ms (−81%), p50 105 → 35 ms (−67%), throughput 170 → 186 RPS (+9.5%).**
 
-比数字更能说明问题的是排队本身：
+The queueing itself says more than the percentiles:
 
-- 池 10：三轮 `pending` 峰值 31 / 67 / 34，取连接平均耗时 5.7 ms 量级；
-- 池 30：三轮 `pending` **一次都没出现排队**（峰值 0），取连接平均耗时 0.05 ms。
+- pool 10: `pending` peaks of 31 / 67 / 34, connection acquisition around 5.7 ms;
+- pool 30: **no queueing at all** (peak 0), acquisition 0.05 ms.
 
-而且池 10 那一组的抖动明显更大（p95 277–663，差 2.4 倍），池 30 稳定在 52–109 ms——
-**连接池排队会把宿主机抖动放大**，这也是「池子调到够用」比「调到刚刚好」更划算的实际理由。
+Pool 10 also jitters far more (p95 277–663 ms, a 2.4× spread) while pool 30 stays at 52–109 ms:
+**pool queueing amplifies host noise**, which is the practical argument for sizing the pool with headroom
+rather than exactly to the measured need.
 
-MySQL 侧同期 `Threads_running` 峰值 11–14，仍在 12 逻辑核的范围内；换成池 30 后连接数上限上去了，
-MySQL 的并发线程也没有失控——瓶颈确实从「排队」变成了「算」，而不是被推给了数据库。
+On the MySQL side `Threads_running` peaks at 11–14 across the same window — still inside 12 logical cores.
+Raising the pool moved the bottleneck from "queueing" to "compute", not onto the database.
 
-### 改动 2：写链路 500——单号取模回绕
+### Change 2: a write-path 500 — ticket numbers wrapping around
 
-池调到 30 之后吞吐上去了，问题也跟着露出来：200 档的建单接口开始返 **500，179 次（9.46%）**。
+Once the pool stopped throttling, the next problem showed itself: `POST /api/tickets` started returning
+**500 — 179 times (9.46%)** at 200 users.
 
-后端日志：`Duplicate entry 'WO-20261201-0265' for key 'ticket.uk_ticket_no'`，SQL 是 `UPDATE ticket SET ticket_no=? WHERE id=?`。
+Backend log: `Duplicate entry 'WO-20261201-0265' for key 'ticket.uk_ticket_no'`, on
+`UPDATE ticket SET ticket_no=? WHERE id=?`.
 
-回到代码（`TicketService#submit`）：
+The code (`TicketService#submit`):
 
 ```java
 String ticketNo = "WO-" + now.format(TICKET_NO_DATE) + "-" + String.format("%04d", ticket.getId() % 10000);
 ```
 
-单号取 `id % 10000`。同一天累计到第 10001 单时，序号回到 `0000`，与早上那一单撞 `uk_ticket_no`
-唯一索引，接口直接 500。**压测之前没暴露，是因为库里从没有过一天一万单的量**；
-这次压测本身把它顶出来了（跑完时当天已生成 10000 单，日志里成片的重号）。
+The ticket number took `id % 10000`. On the 10 001st ticket of a day the sequence wraps to `0000` and
+collides with an earlier ticket on the `uk_ticket_no` unique index — the endpoint returns 500. **It had
+never surfaced before because the database had never seen 10 000 tickets in one day**; the load test
+produced exactly that (the day's 10 000th ticket was created during the run, and the log filled with
+duplicates).
 
-这是个真缺陷，不是压测脚本的问题：任何业务量上到日均万单的场景，第 10001 单起就会报错。
+This is a real product defect, not a test artifact: any tenant reaching ten thousand tickets a day breaks
+from the 10 001st onward.
 
-修复：编号一律用完整自增 id，宽度交给 `%04d` 自己撑开。
+Fix: use the full auto-increment id, and let `%04d` widen as needed.
 
 ```java
 String ticketNo = "WO-" + now.format(TICKET_NO_DATE) + "-" + String.format("%04d", ticket.getId());
 ```
 
-唯一性由自增 id 保证，`id=10265` 得到 `WO-20261201-10265`，不再与 `id=265` 的 `-0265` 冲突。
-补了一条回归用例（`submitKeepsTicketNoUniqueBeyondTenThousand`），断言跨万后的单号；
-原有用例（id=100 → `-0100`）不受影响，`TicketServiceTest` 全绿。
+Uniqueness now comes from the id itself: `id=10265` yields `WO-20261201-10265`, which no longer collides
+with the `-0265` of `id=265`. A regression test (`submitKeepsTicketNoUniqueBeyondTenThousand`) asserts the
+post-10 000 format; existing cases (id=100 → `-0100`) are unaffected and `TicketServiceTest` is green.
 
-修复后同一档位复测：**建单 0 个 500，整体错误率 0.00%**。
+Re-measured at the same step after the fix: **0 create failures, 0.00% overall error rate.**
 
-## 六、优化后的阶梯（固定爬坡）
+## 6. Ladder after the fix (fixed ramp)
 
-修完池 + 单号之后，用同一套阶梯再跑一遍，唯一的流程变化是：爬坡从「1 秒起满」改成 20 用户/秒，
-并在首档前加 45 s 预热（否则 200 个 bcrypt 登录会一起砸上来，测到的是启动冲击）。
+With both changes in place the ladder ran again, the only procedural change being a 20 users/s ramp instead
+of all-at-once and a 45 s warm-up before the first step (otherwise 200 bcrypt logins land in one second and
+you measure the start-up spike).
 
-| 并发 | 请求数 | RPS | p50 | p95 | p99 | 错误率 |
+| Users | Requests | RPS | p50 | p95 | p99 | Errors |
 |---|---|---|---|---|---|---|
 | 5 | 597 | 5.0 | 16 ms | 35 ms | 50 ms | 0.00% |
 | 20 | 2363 | 19.7 | 16 ms | 24 ms | 37 ms | 0.00% |
@@ -166,32 +186,39 @@ String ticketNo = "WO-" + now.format(TICKET_NO_DATE) + "-" + String.format("%04d
 | 100 | 11611 | 96.2 | 22 ms | 41 ms | 56 ms | 0.00% |
 | 200 | 19119 | 156.7 | 117 ms | 456 ms | 758 ms | 0.00% |
 
-100 并发及以下的曲线比改动前更平（p95 从 84 → 41 ms），错误率全程 0。
-200 档仍然抬起来了（456 ms），但这里要说清楚：**这条曲线是「一个 JVM 连续压了 10 分钟」的结果**，
-和第五节「重启 + 预热 + 85 s」的配对实验不是同一个条件。同一台笔记本连续加压后，
-JVM 与客户端互相抢 CPU，200 档的可重复性很差（配对实验里池 30 的三次是 61 / 52 / 109 ms）。
-所以结论以配对实验的重复中位数为准，阶梯曲线只作趋势参考。
+![Step-load ladder](docs/img/ladder.svg)
 
-## 七、局限
+Up to 100 users the curve is flatter than before (p95 84 → 41 ms) with zero errors. The 200-user step still
+lifts (456 ms), but be precise about what this curve is: **one JVM loaded continuously for ten minutes**, not
+the restart-warm-up-85-second condition of the paired experiment. Under sustained load the JVM and the
+generator compete for the same CPU, so 200 users reproduce poorly here (pool-30 medians were 61 / 52 / 109 ms
+in the paired runs). Conclusions therefore rest on the repeated paired medians; the ladder is a trend line.
 
-1. **单机同压**：locust、JVM、MySQL 抢同一副 6 核 CPU，200 并发时客户端自己也要吃掉一个核。
-   真实部署里三者分离，绝对值会更好看，但「连接池不够 → 排队 → p95 爆炸」这个机制与机器无关。
-2. **只做了拐点档的配对**：改动 1 的对比只在 200 并发做（这是拐点档，也是最贵的一档）。
-   100 并发以下池 10 就没排满过，改与不改差别不大，符合预期。
-3. **同机波动大，单次数字不可信**：同一配置连跑三次 p95 能差 2–3 倍，所以所有结论都取三次中位数；
-   也因此没有做「改前 946 → 改后 63」这种跨条件的乘法，跨条件只报机制与量级。
-4. **数据量与分布是造的**：2 万行、120 天、固定权重；真实数据的关键字命中率、状态分布都会不一样，
-   关键字那条全表扫 COUNT 的实际代价需要按真实分布重算。
-5. **慢查询日志拿不到**：`SET GLOBAL slow_query_log` 被 1227 拒绝（kit 账号没有 SUPER），
-   所以证据链改走 `EXPLAIN` + status 增量 + actuator 指标，没有依赖慢日志。
-6. **建单是写操作**：每轮压测都会真的写数据（85 s 约 1500 单），所以对比实验前都做了数据重置，
-   否则两轮存量不同，关键字 COUNT 的成本会漂。
+## 7. Limits
 
-## 八、三句话面试版
+1. **One machine for everything.** locust, the JVM and MySQL share six cores; at 200 users the generator
+   alone eats one. In a real deployment they separate and absolute numbers improve — but the mechanism
+   (pool too small → queueing → p95 explodes) is machine-independent.
+2. **Paired comparison only at the knee.** Change 1 was measured at 200 users only: that is the knee and the
+   most expensive step. Below 100 users the pool never filled, so changing it should not matter — and it
+   did not.
+3. **Single-run numbers are not trustworthy.** The same configuration varies 2–3× in p95 across runs, so
+   every claim is a three-run median. That is also why there is no "946 → 63 ms" cross-condition
+   multiplication: across conditions this report states mechanism and order of magnitude, nothing more.
+4. **Synthetic data and distribution.** 20k rows, 120 days, fixed weights. Real keyword hit rates and status
+   distributions differ, so the true cost of that full-scan COUNT has to be recomputed on production-shaped
+   data.
+5. **No slow query log.** `SET GLOBAL slow_query_log` returns 1227 (the `kit` account has no SUPER), so the
+   evidence chain runs on `EXPLAIN` + status deltas + actuator metrics and never leans on the slow log.
+6. **Create is a write.** Every run writes real rows (~1500 per 85 s), so data is reset before each paired
+   comparison; otherwise the two groups start with different row counts and the keyword COUNT cost drifts.
 
-> 给工单系统做性能基线，5 到 200 并发阶梯加压：200 并发时 p95 从 84 ms 抬到 946 ms，吞吐只涨 40%，
-> 而且是所有接口一起变慢，说明卡在共享资源上。
-> 用 actuator 的 Hikari 指标和 MySQL 的 `Threads_running` 定位到连接池只有 10 条——118 个线程在排队取连接，
-> 拿一次连接平均 196 ms，而数据库只用了 8 个线程（机器 12 核）。
-> 把池调到 30 后同档位重复三次取中位数：p95 319 → 61 ms、p50 105 → 35 ms、吞吐 +9.5%，排队次数归零；
-> 顺带压出一个单号取模回绕导致的建单 500，改成用完整自增 id 并补了回归用例。
+## 8. Three sentences for the interview
+
+> Built a load-test baseline for a ticket system, stepping 5 → 200 users: at 200 the p95 jumps from 84 ms to
+> 946 ms while throughput only gains 40%, and every endpoint degrades together — that means a shared resource.
+> HikariCP metrics from actuator plus MySQL `Threads_running` pointed at a pool of 10: 118 threads queued for
+> a connection at 196 ms each, while the database was using 8 of 12 cores.
+> Raising the pool to 30 and repeating three times gave medians of p95 319 → 61 ms, p50 105 → 35 ms, +9.5%
+> throughput and zero queueing — and the same runs exposed a ticket-number wrap-around that returned 500s,
+> fixed with the full auto-increment id plus a regression test.
