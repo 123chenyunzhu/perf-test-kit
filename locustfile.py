@@ -30,8 +30,11 @@ def _sample_ticket_ids(limit: int = 300) -> list[int]:
     try:
         import pymysql
 
-        conn = pymysql.connect(host="127.0.0.1", port=3307, user="kit", password="kit1234",
-                               database="workorder", charset="utf8mb4")
+        conn = pymysql.connect(host=os.getenv("DB_HOST", "127.0.0.1"),
+                               port=int(os.getenv("DB_PORT", "3307")),
+                               user=os.getenv("DB_USERNAME", os.getenv("DB_USER", "kit")),
+                               password=os.getenv("DB_PASSWORD", "kit1234"),
+                               database=os.getenv("DB_NAME", "workorder"), charset="utf8mb4")
         with conn.cursor() as cur:
             cur.execute("SELECT id FROM ticket ORDER BY RAND() LIMIT %s", (limit,))
             ids = [row[0] for row in cur.fetchall()]
