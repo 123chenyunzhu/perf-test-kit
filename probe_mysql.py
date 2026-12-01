@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import os
 import time
 from datetime import datetime
 
@@ -31,8 +32,12 @@ def main() -> int:
     parser.add_argument("--csv", default=None)
     args = parser.parse_args()
 
-    conn = pymysql.connect(host="127.0.0.1", port=3307, user="kit", password="kit1234",
-                           database="workorder", charset="utf8mb4", autocommit=True)
+    conn = pymysql.connect(host=os.getenv("DB_HOST", "127.0.0.1"),
+                           port=int(os.getenv("DB_PORT", "3307")),
+                           user=os.getenv("DB_USERNAME", os.getenv("DB_USER", "kit")),
+                           password=os.getenv("DB_PASSWORD", "kit1234"),
+                           database=os.getenv("DB_NAME", "workorder"),
+                           charset="utf8mb4", autocommit=True)
     cur = conn.cursor()
     first = last = snapshot(cur)
     rows = []
