@@ -212,4 +212,5 @@ DB connection parameters (`DB_HOST` / `DB_PORT` / `DB_NAME`) are env-driven; loc
 points them at the service on 3306. CI does not run the ladder or A/B comparisons — those need the machine
 to themselves and stay local.
 
-Latest green run: 582 requests, 0 errors, p95 34 ms, ~9 minutes end to end.
+A green run: 582 requests, 0 errors, p95 34 ms. The two jobs take about 2.5 minutes when Maven Central
+behaves; with 429 retries the record so far is 9 minutes.
