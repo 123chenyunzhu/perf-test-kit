@@ -163,7 +163,7 @@ def fig_paired(out: Path) -> Path:
     for i, (key, title, hint) in enumerate(panels):
         x0 = PAD_L + i * (pw + PANEL_GAP)
         x1 = x0 + pw
-        y0, y1 = PAD_T, H - PAD_B
+        y0, y1 = PAD_T + 18, H - PAD_B   # 让出副标题那一行，否则面板标题压在副标题上
         vmax = max(r[key] for name in runs for r in runs[name])
         top, ticks = axis_scale(vmax * 1.12)
 
@@ -238,6 +238,10 @@ def fig_ladder(out: Path) -> Path:
                          f'stroke="{MUTED}" stroke-width="1" stroke-dasharray="5 4"/>')
             parts.append(text(x0 + 4, ky - 6, "knee threshold 200 ms", 9, MUTED))
 
+        # 末端数字：高的一支标在点上方、低的一支标在点下方；带白色描边，压在线上也读得清
+        ends = {name: series[name][-1][1][key] for name, _, _ in LADDER}
+        hi_name = max(ends, key=ends.get)
+        labels = []
         for name, folder, color in LADDER:
             pts = [(xp(t), yp(v[key])) for t, v in series[name]]
             d = "M" + " L".join(f"{px:.1f},{py:.1f}" for px, py in pts)
@@ -246,9 +250,13 @@ def fig_ladder(out: Path) -> Path:
             for px, py in pts:
                 parts.append(f'<circle cx="{px:.1f}" cy="{py:.1f}" r="4" fill="white" '
                              f'stroke="{color}" stroke-width="2"/>')
-            last = series[name][-1][1][key]
-            parts.append(text(xp(200) - 8, yp(last) - 11, f"{last:.0f}", 10.5, color,
-                              "end", "700"))
+            dy = -10 if name == hi_name else 26
+            labels.append(
+                f'<text x="{xp(200) - 10:.1f}" y="{yp(ends[name]) + dy:.1f}" '
+                f'font-family="{FONT}" font-size="10.5" fill="{color}" text-anchor="end" '
+                f'font-weight="700" paint-order="stroke" stroke="white" stroke-width="3.2">'
+                f'{ends[name]:.0f}</text>')
+        parts.extend(labels)
 
         panel_frame(parts, x0, x1, y0, y1)
 
