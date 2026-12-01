@@ -2,6 +2,8 @@
 
 **English** | [中文](README.zh-CN.md)
 
+[![perf-smoke](https://github.com/123chenyunzhu/perf-test-kit/actions/workflows/perf-smoke.yml/badge.svg)](https://github.com/123chenyunzhu/perf-test-kit/actions/workflows/perf-smoke.yml)
+
 A local load-testing kit for the `workorder-platform` backend (Spring Boot 3.5 + MyBatis-Plus + MySQL):
 step-load to find the knee, sample app and database metrics in parallel to prove where the bottleneck is,
 then re-measure at the same load steps to verify the fix.
@@ -9,6 +11,8 @@ then re-measure at the same load steps to verify the fix.
 Single machine, 200 concurrent users max, never pointed at anything but localhost.
 
 ## Key results
+
+![Paired re-measurement at 200 concurrent users](docs/img/paired-200.svg)
 
 | | pool 10 (default) | pool 30 | change |
 |---|---|---|---|
@@ -25,7 +29,19 @@ The kit also surfaced a real product defect: ticket numbers were built as `id % 
 ticket of a day wrapped around and collided with `uk_ticket_no` — 179 HTTP 500s (9.46%) at 200 users.
 Fixed upstream (full auto-increment id) plus a regression test.
 
-Full write-up: [perf-report.md](perf-report.md).
+Full write-up: [perf-report.md](perf-report.md) · 中文版: [perf-report.zh-CN.md](perf-report.zh-CN.md).
+Both charts are generated from the raw CSVs by `make_charts.py` — no numbers are typed in by hand.
+
+## 0. Install
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+```
+
+`requirements.txt` pins the load generator, the MySQL driver and pytest; `make_charts.py` is stdlib-only
+on purpose, so charts need no plotting dependency.
+
 
 ## 1. Environment
 
@@ -146,25 +162,48 @@ Think time 0.5–1.5 s; `on_start` logs in once per user (that login is itself a
 seed_data.py          seed / clean the dataset
 locustfile.py         the load script
 run_ladder.py         step-load driver (ramp rate and warm-up configurable)
-analyze.py            CSV → markdown summary + knee detection
+analyze.py            CSV → markdown summary + knee detection (pure logic, unit-tested)
 summarize_dir.py      repeated runs → median
 probe_app.py          app-side sampling (actuator: Hikari pending/active/acquire)
 probe_mysql.py        db-side sampling (Threads_running, QPS, rows_read delta)
 restart_backend.ps1   restart the system under test with a given pool size (GC log)
 reset_baseline.py     reset data to a fixed baseline so runs are comparable
 cleanup_perf_data.py  delete perf data by title prefix
-ci_check.py           threshold gate for CI (p95 / error rate / min RPS)
+ci_check.py           threshold gate for CI (p95 / error rate / min RPS, unit-tested)
+make_charts.py        raw CSV → docs/img/*.svg (stdlib only, no plotting dependency)
+tests/                pytest for the kit's own rules
 perf-report.md        the report: knee, evidence, change, re-measurement, limits
+perf-report.zh-CN.md  the same report in Chinese
 results/              raw CSV per run (directory name carries timestamp + label)
+docs/img/             the two charts, regenerated from results/ by make_charts.py
+requirements.txt      locust / pymysql / pytest pins
 ```
+
+## 8b. Tests for the kit itself
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest tests -q
+```
+
+15 cases covering the two rules this kit is judged on: how per-endpoint rows are weighted into one number,
+and where the knee is declared (`p95 > 200 ms` or `error rate > 1%`, first breaching step only —
+a single slow endpoint must not move a step whose weighted p95 is fine). No database, no load: 0.1 s.
+
+`ci_check.py` is tested the same way, including its exit codes (0 pass / 1 breach / 2 missing file) and the
+inclusive boundary (a run exactly at the threshold passes).
 
 ## 9. CI smoke
 
 `.github/workflows/perf-smoke.yml` — runs on push to main, nightly at 19:00 UTC, and on demand.
+A `concurrency` group cancels superseded runs of the same branch, and the Maven build retries 3× because
+Maven Central answers 429 under parallel runs.
 
-It boots a `mysql:8.4` service (3306, database `workorder`, `kit/kit1234`), clones `workorder-platform` and
-packages it, starts the backend and polls `/actuator/health`, seeds 20k rows, runs locust with 10 users for
-60 s, gates on `ci_check.py`, and uploads `ci/` as an artifact either way.
+Two jobs:
+
+- **unit** — `pytest tests -q`. Seconds, no services.
+- **smoke** — boots a `mysql:8.4` service (3306, database `workorder`, `kit/kit1234`), clones
+  `workorder-platform` and packages it, starts the backend and polls `/actuator/health`, seeds 20k rows,
+  runs locust with 10 users for 60 s, gates on `ci_check.py`, and uploads `ci/` as an artifact either way.
 
 Thresholds: error rate ≤ 1%, p95 ≤ 500 ms (10 users against pool 30 measures 30–40 ms locally, so the gate
 is 10× loose — it only catches real regressions).
