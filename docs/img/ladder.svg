@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 400" width="880" height="400" role="img">
+<rect width="880" height="400" fill="white"/>
+<text x="76.0" y="24.0" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,'PingFang SC','Microsoft YaHei',sans-serif" font-size="13" fill="#1F2328" text-anchor="start" font-weight="600">Step-load ladder on one machine</text>
+<text x="76.0" y="42.0" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,'PingFang SC','Microsoft YaHei',sans-serif" font-size="10.5" fill="#6E7781" text-anchor="start" font-weight="normal"></text>
+<line x1="78.0" y1="328.0" x2="445.0" y2="328.0" stroke="#E7EBF0" stroke-width="1"/>
+<text x="69.0" y="331.6" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,'PingFang SC','Microsoft YaHei',sans-serif" font-size="10" fill="#6E7781" text-anchor="end" font-weight="normal">0</text>
+<line x1="78.0" y1="277.2" x2="445.0" y2="277.2" stroke="#E7EBF0" stroke-width="1"/>
+<text x="69.0" y="280.8" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,'PingFang SC','Microsoft YaHei',sans-serif" font-size="10" fill="#6E7781" text-anchor="end" font-weight="normal">250</text>
+<line x1="78.0" y1="226.4" x2="445.0" y2="226.4" stroke="#E7EBF0" stroke-width="1"/>
+<text x="69.0" y="230.0" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,'PingFang SC','Microsoft YaHei',sans-serif" font-size="10" fill="#6E7781" text-anchor="end" font-weight="normal">500</text>
+<line x1="78.0" y1="175.6" x2="445.0" y2="175.6" stroke="#E7EBF0" stroke-width="1"/>
+<text x="69.0" y="179.2" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,'PingFang SC','Microsoft YaHei',sans-serif" font-size="10" fill="#6E7781" text-anchor="end" font-weight="normal">750</text>
+<line x1="78.0" y1="124.8" x2="445.0" y2="124.8" stroke="#E7EBF0" stroke-width="1"/>
+<text x="69.0" y="128.4" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,'PingFang SC','Microsoft YaHei',sans-serif" font-size="10" fill="#6E7781" text-anchor="end" font-weight="normal">1000</text>
+<line x1="78.0" y1="74.0" x2="445.0" y2="74.0" stroke="#E7EBF0" stroke-width="1"/>
+<text x="69.0" y="77.6" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,'PingFang SC','Microsoft YaHei',sans-serif" font-size="10" fill="#6E7781" text-anchor="end" font-weight="normal">1250</text>
+<text x="78.0" y="60.0" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,'PingFang SC','Microsoft YaHei',sans-serif" font-size="12" fill="#1F2328" text-anchor="start" font-weight="600">p95 latency (ms)</text>
+<text x="78.0" y="346.0" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,'PingFang SC','Microsoft YaHei',sans-serif" font-size="10" fill="#6E7781" text-anchor="middle" font-weight="normal">5</text>
+<text x="215.9" y="346.0" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,'PingFang SC','Microsoft YaHei',sans-serif" font-size="10" fill="#6E7781" text-anchor="middle" font-weight="normal">20</text>
+<text x="307.1" y="346.0" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,'PingFang SC','Microsoft YaHei',sans-serif" font-size="10" fill="#6E7781" text-anchor="middle" font-weight="normal">50</text>
+<text x="376.0" y="346.0" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,'PingFang SC','Microsoft YaHei',sans-serif" font-size="10" fill="#6E7781" text-anchor="middle" font-weight="normal">100</text>
+<text x="445.0" y="346.0" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,'PingFang SC','Microsoft YaHei',sans-serif" font-size="10" fill="#6E7781" text-anchor="middle" font-weight="normal">200</text>
+<line x1="78.0" y1="287.4" x2="445.0" y2="287.4" stroke="#6E7781" stroke-width="1" stroke-dasharray="5 4"/>
+<text x="82.0" y="281.4" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,'PingFang SC','Microsoft YaHei',sans-serif" font-size="9" fill="#6E7781" text-anchor="start" font-weight="normal">knee threshold 200 ms</text>
+<path d="M78.0,320.7 L215.9,317.7 L307.1,314.6 L376.0,310.8 L445.0,135.9" fill="none" stroke="#B4796A" stroke-width="2.2" stroke-linejoin="round"/>
+<circle cx="78.0" cy="320.7" r="4" fill="white" stroke="#B4796A" stroke-width="2"/>
+<circle cx="215.9" cy="317.7" r="4" fill="white" stroke="#B4796A" stroke-width="2"/>
+<circle cx="307.1" cy="314.6" r="4" fill="white" stroke="#B4796A" stroke-width="2"/>
+<circle cx="376.0" cy="310.8" r="4" fill="white" stroke="#B4796A" stroke-width="2"/>
+<circle cx="445.0" cy="135.9" r="4" fill="white" stroke="#B4796A" stroke-width="2"/>
+<text x="437.0" y="124.9" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,'PingFang SC','Microsoft YaHei',sans-serif" font-size="10.5" fill="#B4796A" text-anchor="end" font-weight="700">946</text>
+<path d="M78.0,320.8 L215.9,323.2 L307.1,318.0 L376.0,319.6 L445.0,235.3" fill="none" stroke="#3B6EA5" stroke-width="2.2" stroke-linejoin="round"/>
+<circle cx="78.0" cy="320.8" r="4" fill="white" stroke="#3B6EA5" stroke-width="2"/>
+<circle cx="215.9" cy="323.2" r="4" fill="white" stroke="#3B6EA5" stroke-width="2"/>
+<circle cx="307.1" cy="318.0" r="4" fill="white" stroke="#3B6EA5" stroke-width="2"/>
+<circle cx="376.0" cy="319.6" r="4" fill="white" stroke="#3B6EA5" stroke-width="2"/>
+<circle cx="445.0" cy="235.3" r="4" fill="white" stroke="#3B6EA5" stroke-width="2"/>
+<text x="437.0" y="224.3" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,'PingFang SC','Microsoft YaHei',sans-serif" font-size="10.5" fill="#3B6EA5" text-anchor="end" font-weight="700">456</text>
+<line x1="78.0" y1="328.0" x2="445.0" y2="328.0" stroke="#CFD6DD" stroke-width="1"/>
+<line x1="491.0" y1="328.0" x2="858.0" y2="328.0" stroke="#E7EBF0" stroke-width="1"/>
+<text x="482.0" y="331.6" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,'PingFang SC','Microsoft YaHei',sans-serif" font-size="10" fill="#6E7781" text-anchor="end" font-weight="normal">0</text>
+<line x1="491.0" y1="264.5" x2="858.0" y2="264.5" stroke="#E7EBF0" stroke-width="1"/>
+<text x="482.0" y="268.1" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,'PingFang SC','Microsoft YaHei',sans-serif" font-size="10" fill="#6E7781" text-anchor="end" font-weight="normal">50</text>
+<line x1="491.0" y1="201.0" x2="858.0" y2="201.0" stroke="#E7EBF0" stroke-width="1"/>
+<text x="482.0" y="204.6" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,'PingFang SC','Microsoft YaHei',sans-serif" font-size="10" fill="#6E7781" text-anchor="end" font-weight="normal">100</text>
+<line x1="491.0" y1="137.5" x2="858.0" y2="137.5" stroke="#E7EBF0" stroke-width="1"/>
+<text x="482.0" y="141.1" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,'PingFang SC','Microsoft YaHei',sans-serif" font-size="10" fill="#6E7781" text-anchor="end" font-weight="normal">150</text>
+<line x1="491.0" y1="74.0" x2="858.0" y2="74.0" stroke="#E7EBF0" stroke-width="1"/>
+<text x="482.0" y="77.6" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,'PingFang SC','Microsoft YaHei',sans-serif" font-size="10" fill="#6E7781" text-anchor="end" font-weight="normal">200</text>
+<text x="491.0" y="60.0" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,'PingFang SC','Microsoft YaHei',sans-serif" font-size="12" fill="#1F2328" text-anchor="start" font-weight="600">Throughput (RPS)</text>
+<text x="491.0" y="346.0" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,'PingFang SC','Microsoft YaHei',sans-serif" font-size="10" fill="#6E7781" text-anchor="middle" font-weight="normal">5</text>
+<text x="628.9" y="346.0" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,'PingFang SC','Microsoft YaHei',sans-serif" font-size="10" fill="#6E7781" text-anchor="middle" font-weight="normal">20</text>
+<text x="720.1" y="346.0" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,'PingFang SC','Microsoft YaHei',sans-serif" font-size="10" fill="#6E7781" text-anchor="middle" font-weight="normal">50</text>
+<text x="789.0" y="346.0" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,'PingFang SC','Microsoft YaHei',sans-serif" font-size="10" fill="#6E7781" text-anchor="middle" font-weight="normal">100</text>
+<text x="858.0" y="346.0" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,'PingFang SC','Microsoft YaHei',sans-serif" font-size="10" fill="#6E7781" text-anchor="middle" font-weight="normal">200</text>
+<path d="M491.0,321.8 L628.9,303.2 L720.1,266.0 L789.0,206.0 L858.0,156.7" fill="none" stroke="#B4796A" stroke-width="2.2" stroke-linejoin="round"/>
+<circle cx="491.0" cy="321.8" r="4" fill="white" stroke="#B4796A" stroke-width="2"/>
+<circle cx="628.9" cy="303.2" r="4" fill="white" stroke="#B4796A" stroke-width="2"/>
+<circle cx="720.1" cy="266.0" r="4" fill="white" stroke="#B4796A" stroke-width="2"/>
+<circle cx="789.0" cy="206.0" r="4" fill="white" stroke="#B4796A" stroke-width="2"/>
+<circle cx="858.0" cy="156.7" r="4" fill="white" stroke="#B4796A" stroke-width="2"/>
+<text x="850.0" y="145.7" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,'PingFang SC','Microsoft YaHei',sans-serif" font-size="10.5" fill="#B4796A" text-anchor="end" font-weight="700">135</text>
+<path d="M491.0,321.7 L628.9,302.9 L720.1,265.4 L789.0,205.8 L858.0,129.0" fill="none" stroke="#3B6EA5" stroke-width="2.2" stroke-linejoin="round"/>
+<circle cx="491.0" cy="321.7" r="4" fill="white" stroke="#3B6EA5" stroke-width="2"/>
+<circle cx="628.9" cy="302.9" r="4" fill="white" stroke="#3B6EA5" stroke-width="2"/>
+<circle cx="720.1" cy="265.4" r="4" fill="white" stroke="#3B6EA5" stroke-width="2"/>
+<circle cx="789.0" cy="205.8" r="4" fill="white" stroke="#3B6EA5" stroke-width="2"/>
+<circle cx="858.0" cy="129.0" r="4" fill="white" stroke="#3B6EA5" stroke-width="2"/>
+<text x="850.0" y="118.0" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,'PingFang SC','Microsoft YaHei',sans-serif" font-size="10.5" fill="#3B6EA5" text-anchor="end" font-weight="700">157</text>
+<line x1="491.0" y1="328.0" x2="858.0" y2="328.0" stroke="#CFD6DD" stroke-width="1"/>
+<text x="440.0" y="368.0" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,'PingFang SC','Microsoft YaHei',sans-serif" font-size="10" fill="#6E7781" text-anchor="middle" font-weight="normal">concurrent users (log scale) · 2 min per step · 30 s cooldown between steps</text>
+<line x1="593.1" y1="24" x2="611.1" y2="24" stroke="#B4796A" stroke-width="2.4"/>
+<circle cx="602.1" cy="24" r="4" fill="white" stroke="#B4796A" stroke-width="2"/>
+<text x="617.1" y="27.8" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,'PingFang SC','Microsoft YaHei',sans-serif" font-size="10.5" fill="#1F2328" text-anchor="start" font-weight="normal">before · pool 10</text>
+<line x1="737.5" y1="24" x2="755.5" y2="24" stroke="#3B6EA5" stroke-width="2.4"/>
+<circle cx="746.5" cy="24" r="4" fill="white" stroke="#3B6EA5" stroke-width="2"/>
+<text x="761.5" y="27.8" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,'PingFang SC','Microsoft YaHei',sans-serif" font-size="10.5" fill="#1F2328" text-anchor="start" font-weight="normal">after · pool 30</text>
+<text x="858.0" y="390.0" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,'PingFang SC','Microsoft YaHei',sans-serif" font-size="9" fill="#6E7781" text-anchor="end" font-weight="normal">Source: results/20261201-112659-before · results/20261201-122405-after</text>
+</svg>
