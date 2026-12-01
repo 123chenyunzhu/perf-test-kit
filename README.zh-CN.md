@@ -200,4 +200,5 @@ requirements.txt      locust / pymysql / pytest 的版本锁
 数据库连接参数（`DB_HOST`/`DB_PORT`/`DB_NAME`）已从写死改成读环境变量，本地默认仍是 3307，
 CI 里指向 service 的 3306。CI 不跑阶梯、不做前后对比——那套要独占机器，留给本地。
 
-最近一次绿色运行：`ci_check` 通过，聚合 582 请求 / 0 错误 / p95 34 ms，整条流水线约 9 分钟。
+一次绿色运行：`ci_check` 通过，聚合 582 请求 / 0 错误 / p95 34 ms。Maven Central 正常时两个 job 合计约 2.5 分钟，
+遇到 429 重试那几次最长 9 分钟。
