@@ -1,146 +1,176 @@
 # perf-test-kit
 
-针对 `workorder-platform` 后端（Spring Boot 3.5 + MyBatis-Plus + MySQL）的本地性能测试套件：
-阶梯加压定位拐点、并行采应用与数据库指标定位瓶颈、同档位复测验证优化效果。
+**English** | [中文](README.zh-CN.md)
 
-单机跑，200 并发封顶，不压线上环境。
+A local load-testing kit for the `workorder-platform` backend (Spring Boot 3.5 + MyBatis-Plus + MySQL):
+step-load to find the knee, sample app and database metrics in parallel to prove where the bottleneck is,
+then re-measure at the same load steps to verify the fix.
 
-## 一、环境
+Single machine, 200 concurrent users max, never pointed at anything but localhost.
 
-| 组件 | 说明 |
+## Key results
+
+| | pool 10 (default) | pool 30 | change |
+|---|---|---|---|
+| Throughput (median) | 170.0 RPS | 186.2 RPS | +9.5% |
+| p50 (median) | 105 ms | 35 ms | −67% |
+| p95 (median) | 319 ms | 61 ms | **−81%** |
+| p99 (median) | 705 ms | 167 ms | −76% |
+| HikariCP `pending` peak | 31 / 67 / 34 | **0 / 0 / 0** | queueing gone |
+
+At 200 concurrent users 3×3 paired runs, after 45 s warm-up. MySQL `Threads_running` stayed at 11–14
+on a 12-thread box throughout — the bottleneck was pool queueing, not database compute.
+
+The kit also surfaced a real product defect: ticket numbers were built as `id % 10000`, so the 10,001st
+ticket of a day wrapped around and collided with `uk_ticket_no` — 179 HTTP 500s (9.46%) at 200 users.
+Fixed upstream (full auto-increment id) plus a regression test.
+
+Full write-up: [perf-report.md](perf-report.md).
+
+## 1. Environment
+
+| Component | Notes |
 |---|---|
-| 被测后端 | `D:\code\workorder-platform\backend`，`mvn spring-boot:run`，端口 8080 |
-| MySQL | 8.4.5 @ 127.0.0.1:3307，库 `workorder`，账号 `kit/kit1234` |
-| 压测端 | 本套件独立 venv（locust 2.47.0 + pymysql） |
+| System under test | `workorder-platform/backend`, `mvn spring-boot:run`, port 8080 |
+| MySQL | 8.4 @ 127.0.0.1:3307, database `workorder`, account `kit/kit1234` |
+| Load generator | this repo's own venv (locust 2.47.0 + pymysql) |
 
-起后端（连接池大小、指标端点都走环境变量，改行为不改代码）：
+Start the backend — pool size and metrics endpoints are env vars, no code changes:
 
 ```powershell
 $env:DB_URL='jdbc:mysql://127.0.0.1:3307/workorder?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC&characterEncoding=UTF-8'
 $env:DB_USERNAME='kit'; $env:DB_PASSWORD='kit1234'
 $env:JWT_SECRET='local-dev-secret-change-me-please-0123456789'
-$env:DB_POOL_SIZE='30'                                                   # HikariCP 上限，默认 10
-$env:MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE='health,info,metrics'     # 采 Hikari 指标要放开
-$env:SPRING_FLYWAY_VALIDATE_ON_MIGRATE='false'                           # 见「已知坑」第 1 条
-cd D:\code\workorder-platform\backend; mvn -q spring-boot:run
+$env:DB_POOL_SIZE='30'                                                   # HikariCP max, default 10
+$env:MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE='health,info,metrics'     # required to scrape Hikari metrics
+$env:SPRING_FLYWAY_VALIDATE_ON_MIGRATE='false'                           # see pitfall 1
+cd workorder-platform\backend; mvn -q spring-boot:run
 ```
 
-## 二、灌数据
+## 2. Seed data
 
 ```powershell
-# 先清掉上次的压测数据，再灌 2 万条（标题前缀 PERF-，单号 WO-SEED-%06d）
-D:\code\api-test-kit\.venv\Scripts\python.exe seed_data.py --count 20000
-# 只清不灌
-D:\code\api-test-kit\.venv\Scripts\python.exe seed_data.py --clean
+# wipe the previous run's rows, then load 20k tickets (title prefix PERF-, ticket no WO-SEED-%06d)
+python seed_data.py --count 20000
+# wipe only
+python seed_data.py --clean
 ```
 
-灌数用 api-test-kit 的解释器是因为它装了 pymysql；本套件 venv 也有，二选一都行。
+Why seed at all: on an empty table the queries never touch an index or the clustered index, so you end up
+measuring network round-trips instead of database cost. 20k tickets spread over 120 days, 4 requesters
+and 5 statuses gives LIST / keyword / COUNT their real weight.
 
-## 三、跑阶梯
+## 3. Run the ladder
 
 ```powershell
 .\.venv\Scripts\python.exe run_ladder.py --label before --ramp 20 --warmup 45
 ```
 
-固定 5 / 20 / 50 / 100 / 200 五档，每档 2 分钟，档间冷却 30 秒；结果落 `results\<时间戳>-<label>\`，
-含每档 `uN_stats.csv`、`uN_failures.csv`、`uN_stats_history.csv`，以及当次用的 locustfile 副本（保证可追溯）。
+Five fixed steps 5 / 20 / 50 / 100 / 200, 2 minutes each, 30 s cooldown between steps. Results land in
+`results\<timestamp>-<label>\` with `uN_stats.csv`, `uN_failures.csv`, `uN_stats_history.csv` and a copy of
+the locustfile used, so every number is traceable.
 
-两个参数很关键，别用默认的「1 秒起满」：
+Two flags matter — do not use the default "all users in one second":
 
-- `--ramp`：爬坡速率（用户/秒）。用 `-r <并发数>` 会在 1 秒内起满，200 个 `on_start` 登录（bcrypt，约 100 ms CPU）
-  一起砸上来，测到的是启动冲击，不是稳态。
-- `--warmup`：首档前先用 20 用户跑 45 s 预热，否则第一档的数字全是 JIT 编译开销。
+- `--ramp`: users per second. `-r <concurrency>` spawns everything in one second, so 200 `on_start` logins
+  (bcrypt, ~100 ms CPU each) hit at once and you measure the startup spike, not steady state.
+- `--warmup`: run 20 users for 45 s before the first step. Without it, step 1 is mostly JIT compilation.
 
-## 四、看结果
+## 4. Read the results
 
 ```powershell
 .\.venv\Scripts\python.exe analyze.py results\20261201-112659-before
-.\.venv\Scripts\python.exe summarize_dir.py results\ab3-pool30   # 同配置重复跑 n 次时看中位数
+.\.venv\Scripts\python.exe summarize_dir.py results\ab3-pool30   # median across repeated runs
 ```
 
-`analyze.py` 输出每档的 RPS / 加权 p50 / p95 / p99 / 错误率，并按「p95 > 200 ms 或错误率 > 1% 的第一档」判定拐点。
-`summarize_dir.py` 用来把重复实验的中位数算出来——这台机器单次 200 并发的 p95 能差 2–3 倍，**单次数字不可信**。
+`analyze.py` prints RPS / weighted p50 / p95 / p99 / error rate per step and reports the knee as the first
+step with p95 > 200 ms or error rate > 1%. `summarize_dir.py` takes the median across repeats — on this
+laptop a single 200-user p95 can vary 2–3×, so **single runs are not trustworthy**.
 
-## 五、取证（瓶颈到底在哪）
+## 5. Evidence: where is the bottleneck really
 
-压测同时另开窗口采两侧指标：
+Sample both sides while the load runs:
 
 ```powershell
-# 应用侧：连接池排队数、连接占用、取连接耗时、在途请求
+# application side: pool queue depth, connections in use, acquisition time, in-flight requests
 .\.venv\Scripts\python.exe probe_app.py --seconds 95 --csv results\probe_app.csv
-# 数据库侧：Threads_running、QPS、Innodb_rows_read 增量
+# database side: Threads_running, QPS, Innodb_rows_read delta
 .\.venv\Scripts\python.exe probe_mysql.py --seconds 95 --csv results\probe_mysql.csv
 ```
 
-判读：`hikaricp.connections.active` 贴住池上限、`pending` 持续 > 0，同时 MySQL `Threads_running`
-远低于核数 —— 瓶颈在连接池排队，不在数据库算力。反过来则是库的问题。
+Reading it: `hikaricp.connections.active` pinned at the pool ceiling with `pending` persistently > 0,
+while MySQL `Threads_running` sits far below core count — the bottleneck is pool queueing, not database
+compute. The opposite pattern means the database is the problem.
 
-## 五之二、改动前后怎么比
-
-只改一个变量，其余条件复现：
+## 5b. Before/after, one variable at a time
 
 ```powershell
-.\.venv\Scripts\python.exe reset_baseline.py          # 数据擦到 20000 条固定基线
-pwsh -File .\restart_backend.ps1 -PoolSize 30        # 按指定池大小重启后端（含 GC 日志）
-# 预热 45 s → 200 并发 85 s × 3 次，取中位数
+.\.venv\Scripts\python.exe reset_baseline.py          # reset data to a fixed 20k-row baseline
+pwsh -File .\restart_backend.ps1 -PoolSize 30        # restart backend with a given pool size (GC log on)
+# warm up 45 s → 200 users for 85 s × 3 runs → median
 ```
 
-`restart_backend.ps1` 会杀掉旧后端、带好一半环境变量、等 `/actuator/health` 变 UP 才返回。
-池大小、指标端点、Flyway 校验开关都走环境变量，改行为不改代码。
+`restart_backend.ps1` kills the old backend, sets the env vars and waits until `/actuator/health` is UP.
 
-## 六、负载模型
+## 6. Load model
 
-`locustfile.py` 里 5 个 task，权重 4:3:2:1:1：
+Five tasks in `locustfile.py`, weights 4:3:2:1:1:
 
-| task | 请求 | 权重 |
+| Task | Request | Weight |
 |---|---|---|
-| 默认分页 | `GET /api/tickets?page=N&size=20` | 4 |
-| 状态过滤 | `GET /api/tickets?status=...` | 3 |
-| 关键字 | `GET /api/tickets?keyword=打印机`（约命中存量 1/8） | 2 |
-| 详情 | `GET /api/tickets/{id}`（启动时从库里随机取 300 个真实 id） | 1 |
-| 建单 | `POST /api/tickets`（唯一标题 + `Idempotency-Key`） | 1 |
+| Default page | `GET /api/tickets?page=N&size=20` | 4 |
+| Status filter | `GET /api/tickets?status=...` | 3 |
+| Keyword search | `GET /api/tickets?keyword=打印机` (~1/8 of rows hit) | 2 |
+| Detail | `GET /api/tickets/{id}` (300 real ids sampled at start) | 1 |
+| Create | `POST /api/tickets` (unique title + `Idempotency-Key`) | 1 |
 
-思考时间 0.5–1.5 s；`on_start` 登录一次拿 token（登录本身算 1 次请求，bcrypt 约 100 ms，会拉高 5 并发档的 p99）。
+Think time 0.5–1.5 s; `on_start` logs in once per user (that login is itself a request, and bcrypt at
+~100 ms inflates p99 at the 5-user step).
 
-## 七、已知坑
+## 7. Known pitfalls
 
-1. **Flyway 校验失败起不来**：`V3__ticket_idempotency.sql` 在已应用到库之后被改过，checksum 对不上，
-   启动直接 `Validate failed`。压测期间用 `SPRING_FLYWAY_VALIDATE_ON_MIGRATE=false` 绕过，
-   库里表结构保持原样（已应用的迁移不会重跑）。治本做法是恢复已应用脚本、把改动放进新的 V4。
-2. **mysql.exe 传参**：`mysql.exe -h127.0.0.1` 会被 PowerShell 拆坏并打印 help；本套件一律走 pymysql。
-3. **慢查询日志开不了**：`SET GLOBAL slow_query_log` 报 1227，`kit` 账号没有 SUPER，取证改用
-   `SHOW GLOBAL STATUS` 增量 + `EXPLAIN` + actuator 指标。
-4. **单机同压**：locust、JVM、MySQL 抢同一台 6 核 12 线程的机器，200 并发档的绝对值不完全等于
-   真实服务器表现，结论以「同机同条件下的前后对比」为准。
+1. **Flyway validation fails on startup**: `V3__ticket_idempotency.sql` was edited after it had been applied,
+   so the checksum no longer matches and the app exits with `Validate failed`. Worked around with
+   `SPRING_FLYWAY_VALIDATE_ON_MIGRATE=false`; schema is left untouched (applied migrations never re-run).
+   Proper fix: restore the applied script and put the change in a new V4.
+2. **`mysql.exe` argument parsing**: `mysql.exe -h127.0.0.1` gets mangled by PowerShell and prints help.
+   Everything here goes through pymysql instead.
+3. **Slow query log unavailable**: `SET GLOBAL slow_query_log` returns 1227 — the `kit` account has no SUPER.
+   Evidence comes from `SHOW GLOBAL STATUS` deltas + `EXPLAIN` + actuator metrics instead.
+4. **Everything on one box**: locust, the JVM and MySQL share a 6-core/12-thread laptop, so absolute numbers
+   at 200 users are not a real server's numbers. Conclusions rest on same-machine before/after comparisons.
 
-## 八、目录
+## 8. Layout
 
 ```
-seed_data.py          灌数/清理
-locustfile.py         负载脚本
-run_ladder.py         阶梯驱动（爬坡速率、预热可配）
-analyze.py            CSV → markdown 汇总 + 拐点判定
-summarize_dir.py      多次重复实验 → 中位数
-probe_app.py          应用侧指标采样（actuator：Hikari 排队/占用/取连接耗时）
-probe_mysql.py        数据库侧指标采样（Threads_running、QPS、rows_read 增量）
-restart_backend.ps1   按指定连接池大小重启被测后端（带 GC 日志）
-reset_baseline.py     数据擦到固定基线，保证前后两轮存量一致
-cleanup_perf_data.py  按前缀删压测数据
-perf-report.md        报告：拐点、证据、改动、复测、局限
-results/              每次运行的原始 CSV（目录名带时间戳与 label）
+seed_data.py          seed / clean the dataset
+locustfile.py         the load script
+run_ladder.py         step-load driver (ramp rate and warm-up configurable)
+analyze.py            CSV → markdown summary + knee detection
+summarize_dir.py      repeated runs → median
+probe_app.py          app-side sampling (actuator: Hikari pending/active/acquire)
+probe_mysql.py        db-side sampling (Threads_running, QPS, rows_read delta)
+restart_backend.ps1   restart the system under test with a given pool size (GC log)
+reset_baseline.py     reset data to a fixed baseline so runs are comparable
+cleanup_perf_data.py  delete perf data by title prefix
+ci_check.py           threshold gate for CI (p95 / error rate / min RPS)
+perf-report.md        the report: knee, evidence, change, re-measurement, limits
+results/              raw CSV per run (directory name carries timestamp + label)
 ```
 
-## 九、CI 冒烟
+## 9. CI smoke
 
-`.github/workflows/perf-smoke.yml`：push 到 main、每晚 03:00（北京）、手动触发，跑一遍固定小负载防回归。
+`.github/workflows/perf-smoke.yml` — runs on push to main, nightly at 19:00 UTC, and on demand.
 
-做的事：起 `mysql:8.4` service（3306，库 `workorder`，账号 `kit/kit1234`）→ clone `workorder-platform`
-并 `mvn -DskipTests package` → 起后端并轮询 `/actuator/health` → `seed_data.py --count 20000` →
-locust 10 用户 60 秒 → `ci_check.py` 卡阈值 → 无论成败都上传 `ci/` 产物。
+It boots a `mysql:8.4` service (3306, database `workorder`, `kit/kit1234`), clones `workorder-platform` and
+packages it, starts the backend and polls `/actuator/health`, seeds 20k rows, runs locust with 10 users for
+60 s, gates on `ci_check.py`, and uploads `ci/` as an artifact either way.
 
-阈值：错误率 ≤ 1%、p95 ≤ 500 ms（本地池 30 时 10 并发 p95 约 30–40 ms，留了十倍余量，只拦明显劣化）。
+Thresholds: error rate ≤ 1%, p95 ≤ 500 ms (10 users against pool 30 measures 30–40 ms locally, so the gate
+is 10× loose — it only catches real regressions).
 
-数据库连接参数（`DB_HOST`/`DB_PORT`/`DB_NAME`）已从写死改成读环境变量，本地默认仍是 3307，
-CI 里指向 service 的 3306。CI 不跑阶梯、不做前后对比——那套要独占机器，留给本地。
+DB connection parameters (`DB_HOST` / `DB_PORT` / `DB_NAME`) are env-driven; local default stays 3307, CI
+points them at the service on 3306. CI does not run the ladder or A/B comparisons — those need the machine
+to themselves and stay local.
 
-最近一次绿色运行：`ci_check` 通过，聚合 582 请求 / 0 错误 / p95 34 ms，整条流水线约 9 分钟。
+Latest green run: 582 requests, 0 errors, p95 34 ms, ~9 minutes end to end.
