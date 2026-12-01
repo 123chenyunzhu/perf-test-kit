@@ -1,0 +1,62 @@
+name: perf-smoke
+on:
+  push:
+
+    branches: [main]
+  schedule:
+    - cron: "0 19 * * *"
+  workflow_dispatch:
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: workorder
+          MYSQL_USER: kit
+          MYSQL_PASSWORD: kit1234
+        ports: ["3306:3306"]
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -ukit -pkit1234"
+          --health-interval=5s --health-timeout=5s --health-retries=20
+    env:
+      DB_URL: jdbc:mysql://127.0.0.1:3306/workorder?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC&characterEncoding=UTF-8
+      DB_USERNAME: kit
+      DB_PASSWORD: kit1234
+      JWT_SECRET: ci-secret-change-me-please-0123456789abcd
+      DB_POOL_SIZE: "30"
+    steps:
+      - uses: actions/checkout@v4
+      - name: 取被测系统
+        run: git clone --depth 1 https://github.com/123chenyunzhu/workorder-platform.git ../app
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+      - name: 构建并起后端
+        working-directory: ../app/backend
+        run: |
+          mvn -B -q -DskipTests package
+          nohup java -jar target/workorder-backend-1.0.0.jar > /tmp/backend.log 2>&1 &
+          for i in $(seq 1 60); do curl -sf http://127.0.0.1:8080/actuator/health | grep -q UP && exit 0; sleep 2; done
+          tail -n 80 /tmp/backend.log; exit 1
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -q locust==2.47.0 pymysql==1.1.1
+      - name: 灌 2 万条并压 10 并发 60 秒
+        run: |
+          python seed_data.py --count 20000
+          mkdir -p ci
+          locust -f locustfile.py --headless -u 10 -r 2 -t 60s --host http://127.0.0.1:8080             --csv ci/u10 --only-summary --loglevel WARNING --exit-code-on-error 0
+      - run: python ci_check.py ci/u10_stats.csv --max-p95 500 --max-error-rate 1
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: perf-smoke-result
+          path: ci/
