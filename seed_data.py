@@ -12,18 +12,20 @@ LIST / 关键字 / 分页 COUNT 才有真实的代价。
 from __future__ import annotations
 
 import argparse
+import os
 import random
 import sys
 from datetime import datetime, timedelta
 
 import pymysql
 
+# 本地默认按 docker-compose 的 3307；CI 里用 MYSQL service 的 3306，靠环境变量覆盖。
 DB = dict(
-    host="127.0.0.1",
-    port=3307,
-    user="kit",
-    password="kit1234",
-    database="workorder",
+    host=os.getenv("DB_HOST", "127.0.0.1"),
+    port=int(os.getenv("DB_PORT", "3307")),
+    user=os.getenv("DB_USERNAME", os.getenv("DB_USER", "kit")),
+    password=os.getenv("DB_PASSWORD", "kit1234"),
+    database=os.getenv("DB_NAME", "workorder"),
     charset="utf8mb4",
 )
 
