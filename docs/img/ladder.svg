@@ -28,14 +28,14 @@
 <circle cx="307.1" cy="314.6" r="4" fill="white" stroke="#B4796A" stroke-width="2"/>
 <circle cx="376.0" cy="310.8" r="4" fill="white" stroke="#B4796A" stroke-width="2"/>
 <circle cx="445.0" cy="135.9" r="4" fill="white" stroke="#B4796A" stroke-width="2"/>
-<text x="437.0" y="124.9" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,'PingFang SC','Microsoft YaHei',sans-serif" font-size="10.5" fill="#B4796A" text-anchor="end" font-weight="700">946</text>
 <path d="M78.0,320.8 L215.9,323.2 L307.1,318.0 L376.0,319.6 L445.0,235.3" fill="none" stroke="#3B6EA5" stroke-width="2.2" stroke-linejoin="round"/>
 <circle cx="78.0" cy="320.8" r="4" fill="white" stroke="#3B6EA5" stroke-width="2"/>
 <circle cx="215.9" cy="323.2" r="4" fill="white" stroke="#3B6EA5" stroke-width="2"/>
 <circle cx="307.1" cy="318.0" r="4" fill="white" stroke="#3B6EA5" stroke-width="2"/>
 <circle cx="376.0" cy="319.6" r="4" fill="white" stroke="#3B6EA5" stroke-width="2"/>
 <circle cx="445.0" cy="235.3" r="4" fill="white" stroke="#3B6EA5" stroke-width="2"/>
-<text x="437.0" y="224.3" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,'PingFang SC','Microsoft YaHei',sans-serif" font-size="10.5" fill="#3B6EA5" text-anchor="end" font-weight="700">456</text>
+<text x="435.0" y="125.9" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,'PingFang SC','Microsoft YaHei',sans-serif" font-size="10.5" fill="#B4796A" text-anchor="end" font-weight="700" paint-order="stroke" stroke="white" stroke-width="3.2">946</text>
+<text x="435.0" y="261.3" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,'PingFang SC','Microsoft YaHei',sans-serif" font-size="10.5" fill="#3B6EA5" text-anchor="end" font-weight="700" paint-order="stroke" stroke="white" stroke-width="3.2">456</text>
 <line x1="78.0" y1="328.0" x2="445.0" y2="328.0" stroke="#CFD6DD" stroke-width="1"/>
 <line x1="491.0" y1="328.0" x2="858.0" y2="328.0" stroke="#E7EBF0" stroke-width="1"/>
 <text x="482.0" y="331.6" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,'PingFang SC','Microsoft YaHei',sans-serif" font-size="10" fill="#6E7781" text-anchor="end" font-weight="normal">0</text>
@@ -59,14 +59,14 @@
 <circle cx="720.1" cy="266.0" r="4" fill="white" stroke="#B4796A" stroke-width="2"/>
 <circle cx="789.0" cy="206.0" r="4" fill="white" stroke="#B4796A" stroke-width="2"/>
 <circle cx="858.0" cy="156.7" r="4" fill="white" stroke="#B4796A" stroke-width="2"/>
-<text x="850.0" y="145.7" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,'PingFang SC','Microsoft YaHei',sans-serif" font-size="10.5" fill="#B4796A" text-anchor="end" font-weight="700">135</text>
 <path d="M491.0,321.7 L628.9,302.9 L720.1,265.4 L789.0,205.8 L858.0,129.0" fill="none" stroke="#3B6EA5" stroke-width="2.2" stroke-linejoin="round"/>
 <circle cx="491.0" cy="321.7" r="4" fill="white" stroke="#3B6EA5" stroke-width="2"/>
 <circle cx="628.9" cy="302.9" r="4" fill="white" stroke="#3B6EA5" stroke-width="2"/>
 <circle cx="720.1" cy="265.4" r="4" fill="white" stroke="#3B6EA5" stroke-width="2"/>
 <circle cx="789.0" cy="205.8" r="4" fill="white" stroke="#3B6EA5" stroke-width="2"/>
 <circle cx="858.0" cy="129.0" r="4" fill="white" stroke="#3B6EA5" stroke-width="2"/>
-<text x="850.0" y="118.0" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,'PingFang SC','Microsoft YaHei',sans-serif" font-size="10.5" fill="#3B6EA5" text-anchor="end" font-weight="700">157</text>
+<text x="848.0" y="182.7" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,'PingFang SC','Microsoft YaHei',sans-serif" font-size="10.5" fill="#B4796A" text-anchor="end" font-weight="700" paint-order="stroke" stroke="white" stroke-width="3.2">135</text>
+<text x="848.0" y="119.0" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,'PingFang SC','Microsoft YaHei',sans-serif" font-size="10.5" fill="#3B6EA5" text-anchor="end" font-weight="700" paint-order="stroke" stroke="white" stroke-width="3.2">157</text>
 <line x1="491.0" y1="328.0" x2="858.0" y2="328.0" stroke="#CFD6DD" stroke-width="1"/>
 <text x="440.0" y="368.0" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,'PingFang SC','Microsoft YaHei',sans-serif" font-size="10" fill="#6E7781" text-anchor="middle" font-weight="normal">concurrent users (log scale) · 2 min per step · 30 s cooldown between steps</text>
 <line x1="593.1" y1="24" x2="611.1" y2="24" stroke="#B4796A" stroke-width="2.4"/>
