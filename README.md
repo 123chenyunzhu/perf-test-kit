@@ -129,3 +129,18 @@ cleanup_perf_data.py  按前缀删压测数据
 perf-report.md        报告：拐点、证据、改动、复测、局限
 results/              每次运行的原始 CSV（目录名带时间戳与 label）
 ```
+
+## 九、CI 冒烟
+
+`.github/workflows/perf-smoke.yml`：push 到 main、每晚 03:00（北京）、手动触发，跑一遍固定小负载防回归。
+
+做的事：起 `mysql:8.4` service（3306，库 `workorder`，账号 `kit/kit1234`）→ clone `workorder-platform`
+并 `mvn -DskipTests package` → 起后端并轮询 `/actuator/health` → `seed_data.py --count 20000` →
+locust 10 用户 60 秒 → `ci_check.py` 卡阈值 → 无论成败都上传 `ci/` 产物。
+
+阈值：错误率 ≤ 1%、p95 ≤ 500 ms（本地池 30 时 10 并发 p95 约 30–40 ms，留了十倍余量，只拦明显劣化）。
+
+数据库连接参数（`DB_HOST`/`DB_PORT`/`DB_NAME`）已从写死改成读环境变量，本地默认仍是 3307，
+CI 里指向 service 的 3306。CI 不跑阶梯、不做前后对比——那套要独占机器，留给本地。
+
+最近一次绿色运行：`ci_check` 通过，聚合 582 请求 / 0 错误 / p95 34 ms，整条流水线约 9 分钟。
